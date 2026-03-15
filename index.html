@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>日本語 Quiz</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,300&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #1a1206;
+      --paper: #f5f0e8;
+      --paper-warm: #ede7d6;
+      --accent: #c84b2f;
+      --accent-2: #2d6a5e;
+      --gold: #b8912a;
+      --faded: #9a8e7a;
+      --correct: #2d6a5e;
+      --wrong: #c84b2f;
+      --border: rgba(26,18,6,0.15);
+      --shadow: 0 1px 3px rgba(26,18,6,0.06), 0 8px 32px rgba(26,18,6,0.09);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        radial-gradient(ellipse at 15% 15%, rgba(184,145,42,0.08) 0%, transparent 55%),
+        radial-gradient(ellipse at 85% 85%, rgba(200,75,47,0.05) 0%, transparent 55%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0;
+    }
+
+    .corner-decor { position: fixed; pointer-events: none; z-index: 0; opacity: 0.5; }
+    .corner-decor.tl { top: 24px; left: 24px; }
+    .corner-decor.br { bottom: 24px; right: 24px; transform: rotate(180deg); }
+
+    .container { position: relative; z-index: 1; width: 100%; max-width: 480px; }
+
+    /* ── HEADER ── */
+    .site-header { text-align: center; margin-bottom: 1.8rem; }
+    .site-header h1 { font-family: 'Fraunces', serif; font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+    .site-header .sub { font-size: 0.65rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--faded); margin-top: 0.35rem; }
+    .header-rule { display: flex; align-items: center; gap: 10px; margin-top: 1rem; }
+    .header-rule::before, .header-rule::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .header-rule span { color: var(--gold); font-size: 0.9rem; }
+
+    /* ── SYNC STATUS BAR ── */
+    .sync-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.45rem 0.9rem;
+      background: rgba(184,145,42,0.07);
+      border: 1px solid rgba(184,145,42,0.2);
+      border-radius: 2px;
+      margin-bottom: 1rem;
+      font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase;
+    }
+    .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faded); margin-right: 0.5rem; flex-shrink: 0; transition: background 0.3s; }
+    .sync-dot.synced  { background: var(--correct); box-shadow: 0 0 4px rgba(45,106,94,0.5); }
+    .sync-dot.syncing { background: var(--gold); animation: pulse 1s infinite; }
+    .sync-dot.offline { background: var(--faded); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .sync-left { display: flex; align-items: center; color: var(--faded); }
+    .sync-right { color: var(--faded); cursor: pointer; }
+    .sync-right:hover { color: var(--accent); }
+
+    /* ── CARD ── */
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      padding: 2rem 2rem 1.8rem;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+    .card::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--accent-2), var(--gold), var(--accent));
+      border-radius: 2px 2px 0 0;
+    }
+
+    .screen { display: none; }
+    .screen.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ── LOGIN SCREEN ── */
+    .login-kana {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 4rem;
+      color: var(--ink);
+      text-align: center;
+      margin-bottom: 0.5rem;
+      line-height: 1;
+    }
+    .login-title {
+      font-family: 'Fraunces', serif;
+      font-size: 1.4rem;
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 0.3rem;
+    }
+    .login-sub {
+      font-size: 0.63rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--faded);
+      text-align: center;
+      margin-bottom: 1.6rem;
+    }
+    .login-input-wrap { position: relative; margin-bottom: 0.8rem; }
+    .login-input {
+      width: 100%;
+      padding: 13px 16px;
+      font-family: 'DM Mono', monospace;
+      font-size: 1.1rem;
+      letter-spacing: 0.12em;
+      text-align: center;
+      background: var(--paper-warm);
+      border: 1.5px solid var(--border);
+      border-radius: 2px;
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .login-input:focus { border-color: var(--gold); background: #fff; }
+    .login-input.error { border-color: var(--wrong); animation: shake 0.3s ease; }
+    .login-error {
+      font-size: 0.65rem; letter-spacing: 0.08em; color: var(--wrong);
+      text-align: center; margin-top: 0.4rem; min-height: 1rem;
+    }
+    .login-hint {
+      font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--faded); text-align: center; margin-top: 1.2rem;
+    }
+
+    /* ── START SCREEN ── */
+    .section-label {
+      font-size: 0.6rem; letter-spacing: 0.18em; text-transform: uppercase;
+      color: var(--faded); margin-bottom: 0.7rem; text-align: left;
+    }
+    .mode-grid { display: grid; gap: 0.5rem; margin-bottom: 1.1rem; }
+    .mode-grid.cols2 { grid-template-columns: 1fr 1fr; }
+
+    .mode-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
+      padding: 0.85rem 0.7rem;
+      background: var(--paper-warm);
+      border: 1.5px solid var(--border);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      position: relative; overflow: hidden;
+    }
+    .mode-btn::after {
+      content: ''; position: absolute; inset: 0;
+      background: var(--ink);
+      transform: translateY(101%);
+      transition: transform 0.16s ease; z-index: 0;
+    }
+    .mode-btn:hover::after { transform: translateY(0); }
+    .mode-btn:hover .mb-icon, .mode-btn:hover .mb-title, .mode-btn:hover .mb-sub { color: #fff; }
+    .mode-btn.selected { border-color: var(--gold); background: rgba(184,145,42,0.07); }
+    .mode-btn.selected .mb-title { color: var(--gold); }
+    .mb-icon { font-family: 'Noto Serif JP', serif; font-size: 1.5rem; color: var(--ink); position: relative; z-index: 1; transition: color 0.16s; }
+    .mb-title { font-size: 0.68rem; letter-spacing: 0.06em; font-weight: 500; color: var(--ink); position: relative; z-index: 1; transition: color 0.16s; }
+    .mb-sub { font-size: 0.56rem; letter-spacing: 0.05em; color: var(--faded); position: relative; z-index: 1; transition: color 0.16s; }
+
+    .divider { height: 1px; background: var(--border); margin: 1rem 0; }
+
+    /* SRS stats strip */
+    .srs-stats {
+      display: flex; gap: 0; margin-bottom: 0.8rem;
+      border: 1px solid var(--border); border-radius: 2px; overflow: hidden;
+    }
+    .srs-stat {
+      flex: 1; padding: 0.6rem 0.4rem; text-align: center;
+      background: var(--paper-warm);
+      border-right: 1px solid var(--border);
+    }
+    .srs-stat:last-child { border-right: none; }
+    .srs-stat .sv { font-family: 'Fraunces', serif; font-size: 1.2rem; font-weight: 700; line-height: 1; }
+    .srs-stat .sl { font-size: 0.52rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded); margin-top: 0.15rem; }
+    .sv.due { color: var(--wrong); }
+    .sv.new-c { color: var(--gold); }
+    .sv.learned { color: var(--correct); }
+    .sv.total { color: var(--faded); }
+
+    /* ── BUTTONS ── */
+    .btn-primary {
+      display: block; width: 100%; padding: 13px;
+      background: var(--ink); color: var(--paper);
+      font-family: 'DM Mono', monospace; font-size: 0.72rem;
+      letter-spacing: 0.18em; text-transform: uppercase;
+      border: none; border-radius: 2px; cursor: pointer;
+      transition: background 0.18s, transform 0.1s;
+    }
+    .btn-primary:hover { background: var(--accent); }
+    .btn-primary:active { transform: scale(0.99); }
+    .btn-primary:disabled { background: var(--faded); cursor: not-allowed; }
+    .btn-ghost {
+      background: none; border: none; cursor: pointer;
+      font-family: 'DM Mono', monospace; font-size: 0.58rem;
+      letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded);
+      width: 100%; padding: 0.4rem 0; transition: color 0.15s;
+    }
+    .btn-ghost:hover { color: var(--accent); }
+    .btn-row { display: flex; gap: 0.5rem; }
+    .btn-secondary {
+      flex: 1; padding: 11px;
+      background: var(--paper-warm); color: var(--ink);
+      font-family: 'DM Mono', monospace; font-size: 0.62rem;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      border: 1.5px solid var(--border); border-radius: 2px;
+      cursor: pointer; transition: all 0.16s;
+    }
+    .btn-secondary:hover { border-color: var(--ink); background: var(--ink); color: #fff; }
+
+    /* ── QUIZ SCREEN ── */
+    .quiz-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; }
+    .quiz-label { font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faded); }
+    .quiz-tags { display: flex; gap: 0.4rem; align-items: center; }
+    .tag {
+      font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase;
+      background: var(--paper-warm); border: 1px solid var(--border);
+      padding: 2px 7px; border-radius: 20px; color: var(--faded);
+    }
+    .tag.new-tag { border-color: rgba(184,145,42,0.4); color: var(--gold); background: rgba(184,145,42,0.07); }
+    .tag.review-tag { border-color: rgba(45,106,94,0.4); color: var(--correct); background: rgba(45,106,94,0.06); }
+
+    .progress-wrap { height: 3px; background: var(--paper-warm); border-radius: 2px; margin-bottom: 1.5rem; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--gold)); border-radius: 2px; transition: width 0.4s cubic-bezier(0.4,0,0.2,1); }
+
+    .prompt-lbl { font-size: 0.58rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faded); margin-bottom: 0.35rem; text-align: center; }
+
+    #displayChar {
+      font-family: 'Noto Serif JP', serif;
+      font-size: 5.8rem; line-height: 1.1; color: var(--ink);
+      margin: 0.3rem 0 1.1rem;
+      min-height: 6.5rem;
+      display: flex; align-items: center; justify-content: center;
+      animation: letterIn 0.32s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    #displayChar.eng {
+      font-family: 'Fraunces', serif;
+      font-size: 1.85rem; font-weight: 300; font-style: italic;
+      min-height: 3.5rem;
+    }
+    @keyframes letterIn {
+      from { opacity: 0; transform: translateY(-10px) scale(0.93); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .char-hint { font-size: 0.72rem; color: var(--faded); letter-spacing: 0.04em; text-align: center; margin-bottom: 1rem; margin-top: -0.5rem; min-height: 1rem; }
+
+    #answer {
+      width: 100%; padding: 12px 16px;
+      font-family: 'DM Mono', monospace; font-size: 1.1rem; letter-spacing: 0.05em;
+      text-align: center;
+      background: var(--paper-warm); border: 1.5px solid var(--border); border-radius: 2px;
+      color: var(--ink); outline: none;
+      transition: border-color 0.18s, background 0.18s;
+    }
+    #answer:focus { border-color: var(--gold); background: #fff; }
+    #answer.ok   { border-color: var(--correct); background: rgba(45,106,94,0.05); color: var(--correct); }
+    #answer.bad  { border-color: var(--wrong); background: rgba(200,75,47,0.05); animation: shake 0.28s ease; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+    #status { margin-top: 0.65rem; font-size: 0.76rem; letter-spacing: 0.05em; min-height: 1rem; color: var(--wrong); text-align: center; }
+    #status.ok { color: var(--correct); }
+
+    .quiz-footer { margin-top: 0.9rem; display: flex; justify-content: space-between; align-items: center; }
+    .hint-txt { font-size: 0.56rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded); }
+    .skip-btn { font-size: 0.56rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faded); background: none; border: none; cursor: pointer; transition: color 0.15s; }
+    .skip-btn:hover { color: var(--accent); }
+
+    /* Grade bar */
+    #gradeBar { display: none; flex-direction: column; gap: 0.45rem; margin-top: 0.7rem; }
+    .grade-lbl { font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faded); text-align: center; }
+    .grade-btns { display: flex; gap: 0.45rem; }
+    .grade-btn {
+      flex: 1; padding: 0.65rem 0.4rem;
+      border-radius: 2px; border: 1.5px solid var(--border);
+      font-family: 'DM Mono', monospace; font-size: 0.67rem; letter-spacing: 0.08em; text-transform: uppercase;
+      cursor: pointer; transition: all 0.15s;
+      display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+    }
+    .grade-btn small { font-size: 0.52rem; opacity: 0.65; text-transform: none; letter-spacing: 0.04em; }
+    .grade-btn.again { background: rgba(200,75,47,0.06); border-color: rgba(200,75,47,0.4); color: var(--wrong); }
+    .grade-btn.again:hover { background: var(--wrong); color: #fff; }
+    .grade-btn.hard  { background: rgba(184,145,42,0.06); border-color: rgba(184,145,42,0.4); color: var(--gold); }
+    .grade-btn.hard:hover  { background: var(--gold); color: #fff; }
+    .grade-btn.easy  { background: rgba(45,106,94,0.06); border-color: rgba(45,106,94,0.35); color: var(--correct); }
+    .grade-btn.easy:hover  { background: var(--correct); color: #fff; }
+
+    /* ── FINISHED SCREEN ── */
+    .result-icon { font-size: 2.8rem; text-align: center; margin-bottom: 0.7rem; animation: popIn 0.45s cubic-bezier(0.34,1.56,0.64,1); }
+    @keyframes popIn { from{transform:scale(0)} to{transform:scale(1)} }
+    #finishedTitle { font-family: 'Fraunces', serif; font-size: 1.65rem; font-weight: 700; text-align: center; }
+    .result-sub { font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faded); text-align: center; margin: 0.3rem 0 0.8rem; }
+    #nextDueInfo { font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); text-align: center; margin-bottom: 1.2rem; min-height: 1rem; }
+
+    .score-box { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 2px; overflow: hidden; margin-bottom: 1.2rem; }
+    .score-cell { background: var(--paper-warm); padding: 0.85rem 0.7rem; text-align: center; }
+    .score-cell .sv { font-family: 'Fraunces', serif; font-size: 1.8rem; font-weight: 700; line-height: 1; }
+    .score-cell .sv.green { color: var(--correct); }
+    .score-cell .sv.red   { color: var(--wrong); }
+    .score-cell .sl { font-size: 0.56rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faded); margin-top: 0.2rem; }
+
+    #wrongList { text-align: left; max-height: 180px; overflow-y: auto; background: rgba(200,75,47,0.04); border: 1px solid rgba(200,75,47,0.14); border-radius: 2px; padding: 0.85rem; margin-bottom: 1.1rem; }
+    .wa-title { font-size: 0.58rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--wrong); margin-bottom: 0.55rem; }
+    .wrong-item { display: flex; align-items: center; gap: 0.55rem; padding: 0.25rem 0; font-size: 0.78rem; border-bottom: 1px solid rgba(200,75,47,0.08); }
+    .wrong-item:last-child { border-bottom: none; }
+    .wi-char { font-family: 'Noto Serif JP', serif; font-size: 1.15rem; min-width: 1.8rem; text-align: center; }
+    .wi-arr { color: var(--faded); font-size: 0.7rem; }
+    .wi-info { color: var(--ink); line-height: 1.4; }
+    .wi-info small { color: var(--faded); font-size: 0.62rem; display: block; }
+    #wrongList::-webkit-scrollbar { width: 3px; }
+    #wrongList::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    /* ── STREAK BADGE ── */
+    .streak-badge {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      background: rgba(184,145,42,0.1); border: 1px solid rgba(184,145,42,0.25);
+      border-radius: 20px; padding: 3px 10px;
+      font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold);
+      margin-bottom: 1rem;
+    }
+
+    /* ── LOADING OVERLAY ── */
+    #loadingOverlay {
+      position: fixed; inset: 0; background: var(--paper);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 100; transition: opacity 0.3s;
+    }
+    #loadingOverlay.hide { opacity: 0; pointer-events: none; }
+    .loading-kana { font-family: 'Noto Serif JP', serif; font-size: 3rem; color: var(--ink); animation: spin 2s linear infinite; }
+    @keyframes spin { 0%{transform:rotate(0)} 100%{transform:rotate(360deg)} }
+    .loading-txt { font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--faded); margin-top: 0.8rem; }
+
+    /* Streak fire emoji size */
+    .fire { font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loadingOverlay">
+  <div class="loading-kana">語</div>
+  <div class="loading-txt">Loading…</div>
+</div>
+
+<!-- Corners -->
+<svg class="corner-decor tl" width="56" height="56" viewBox="0 0 64 64" fill="none">
+  <path d="M4 60 Q4 4 60 4" stroke="#b8912a" stroke-width="1" stroke-dasharray="3 4"/>
+  <circle cx="4" cy="4" r="2.5" fill="#b8912a"/>
+</svg>
+<svg class="corner-decor br" width="56" height="56" viewBox="0 0 64 64" fill="none">
+  <path d="M4 60 Q4 4 60 4" stroke="#b8912a" stroke-width="1" stroke-dasharray="3 4"/>
+  <circle cx="4" cy="4" r="2.5" fill="#b8912a"/>
+</svg>
+
+<div class="container">
+  <div class="site-header">
+    <h1>日本語 Quiz</h1>
+    <div class="sub">Spaced Repetition · Kana &amp; Kanji</div>
+    <div class="header-rule"><span>✦</span></div>
+  </div>
+
+  <!-- Sync status (hidden until logged in) -->
+  <div class="sync-bar" id="syncBar" style="display:none">
+    <div class="sync-left">
+      <div class="sync-dot" id="syncDot"></div>
+      <span id="syncLabel">Connecting…</span>
+    </div>
+    <span class="sync-right" onclick="logout()" title="Log out">logout</span>
+  </div>
+
+  <div class="card">
+
+    <!-- ════ LOGIN ════ -->
+    <div id="screenLogin" class="screen active">
+      <div class="login-kana">語</div>
+      <div class="login-title">Welcome back</div>
+      <div class="login-sub">Enter your access word to sync progress</div>
+      <div class="login-input-wrap">
+        <input class="login-input" id="loginInput" type="text"
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+          placeholder="type your word…"
+          onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <div class="login-error" id="loginError"></div>
+      <button class="btn-primary" onclick="doLogin()" style="margin-top:0.9rem">Enter</button>
+      <div class="login-hint">Your progress syncs across all devices</div>
+    </div>
+
+    <!-- ════ START ════ -->
+    <div id="screenStart" class="screen">
+      <div style="text-align:center;margin-bottom:1.1rem">
+        <div id="streakBadge" class="streak-badge" style="display:none">
+          <span class="fire">🔥</span><span id="streakCount">0 day streak</span>
+        </div>
+      </div>
+
+      <div class="section-label">1 · Choose Script</div>
+      <div class="mode-grid cols2" id="scriptGrid">
+        <button class="mode-btn" onclick="selectScript('hiragana',this)">
+          <span class="mb-icon">あ</span>
+          <span class="mb-title">Hiragana</span>
+          <span class="mb-sub">92 characters</span>
+        </button>
+        <button class="mode-btn" onclick="selectScript('katakana',this)">
+          <span class="mb-icon">ア</span>
+          <span class="mb-title">Katakana</span>
+          <span class="mb-sub">92 characters</span>
+        </button>
+        <button class="mode-btn" onclick="selectScript('kanji',this)" style="grid-column:1/-1">
+          <span class="mb-icon">漢</span>
+          <span class="mb-title">Kanji — Top 650</span>
+          <span class="mb-sub">Essential for everyday Japanese</span>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="section-label">2 · Choose Quiz Mode</div>
+      <div class="mode-grid" id="modeGrid">
+        <div style="font-size:0.63rem;letter-spacing:0.1em;color:var(--faded);padding:0.3rem 0;text-align:center">← select a script first</div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="section-label">3 · Your Progress</div>
+      <div class="srs-stats" id="srsStatsBox" style="display:none">
+        <div class="srs-stat"><div class="sv due"   id="statDue">0</div><div class="sl">due</div></div>
+        <div class="srs-stat"><div class="sv new-c" id="statNew">0</div><div class="sl">new</div></div>
+        <div class="srs-stat"><div class="sv learned" id="statLearned">0</div><div class="sl">learned</div></div>
+        <div class="srs-stat"><div class="sv total" id="statTotal">0</div><div class="sl">total</div></div>
+      </div>
+      <div style="display:none" id="srsEmpty" style="font-size:0.62rem;color:var(--faded);text-align:center;padding:0.5rem 0">
+        Select a script and mode to see your stats
+      </div>
+
+      <div class="divider"></div>
+      <button class="btn-primary" id="startBtn" onclick="startQuiz()" disabled>Start Session</button>
+      <button class="btn-ghost" id="resetBtn" onclick="resetProgress()" style="margin-top:0.4rem;display:none">reset progress for this mode</button>
+    </div>
+
+    <!-- ════ QUIZ ════ -->
+    <div id="screenQuiz" class="screen">
+      <div class="quiz-topbar">
+        <span class="quiz-label" id="progressLabel">1 / —</span>
+        <div class="quiz-tags">
+          <span id="cardTag" class="tag">new</span>
+          <span class="tag" id="modeTag">—</span>
+        </div>
+      </div>
+      <div class="progress-wrap"><div class="progress-fill" id="progressBar" style="width:0%"></div></div>
+      <div class="prompt-lbl" id="promptLabel">What is this?</div>
+      <div id="displayChar"></div>
+      <div class="char-hint" id="charHint"></div>
+      <input type="text" id="answer"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+        placeholder="type here…" onkeydown="checkEnter(event)">
+      <div id="gradeBar">
+        <!-- populated dynamically -->
+      </div>
+      <div id="status"></div>
+      <div class="quiz-footer" id="quizFooter">
+        <span class="hint-txt">Enter to confirm</span>
+        <button class="skip-btn" onclick="skipCard()">Skip →</button>
+      </div>
+    </div>
+
+    <!-- ════ FINISHED ════ -->
+    <div id="screenFinished" class="screen">
+      <div class="result-icon" id="resultIcon">🎌</div>
+      <div id="finishedTitle">Session Done</div>
+      <div class="result-sub" id="resultSub"></div>
+      <div id="nextDueInfo"></div>
+      <div class="score-box">
+        <div class="score-cell"><div class="sv green" id="scoreCorrect">—</div><div class="sl">Correct</div></div>
+        <div class="score-cell"><div class="sv red"   id="scoreWrong">—</div><div class="sl">Missed</div></div>
+      </div>
+      <div id="wrongList" style="display:none"></div>
+      <div class="btn-row">
+        <button class="btn-secondary" id="retryWrongBtn" onclick="retryWrong()" style="display:none">Retry Missed</button>
+        <button class="btn-secondary" onclick="goHome()">← Home</button>
+      </div>
+    </div>
+
+  </div><!-- /card -->
+</div><!-- /container -->
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  DATA
+// ═══════════════════════════════════════════════════════
+
+const hiragana = [
+  ["あ","a"],["い","i"],["う","u"],["え","e"],["お","o"],
+  ["か","ka"],["き","ki"],["く","ku"],["け","ke"],["こ","ko"],
+  ["さ","sa"],["し","shi"],["す","su"],["せ","se"],["そ","so"],
+  ["た","ta"],["ち","chi"],["つ","tsu"],["て","te"],["と","to"],
+  ["な","na"],["に","ni"],["ぬ","nu"],["ね","ne"],["の","no"],
+  ["は","ha"],["ひ","hi"],["ふ","fu"],["へ","he"],["ほ","ho"],
+  ["ま","ma"],["み","mi"],["む","mu"],["め","me"],["も","mo"],
+  ["や","ya"],["ゆ","yu"],["よ","yo"],
+  ["ら","ra"],["り","ri"],["る","ru"],["れ","re"],["ろ","ro"],
+  ["わ","wa"],["を","wo"],["ん","n"],
+  ["が","ga"],["ぎ","gi"],["ぐ","gu"],["げ","ge"],["ご","go"],
+  ["ざ","za"],["じ","ji"],["ず","zu"],["ぜ","ze"],["ぞ","zo"],
+  ["だ","da"],["ぢ","ji"],["づ","zu"],["で","de"],["ど","do"],
+  ["ば","ba"],["び","bi"],["ぶ","bu"],["べ","be"],["ぼ","bo"],
+  ["ぱ","pa"],["ぴ","pi"],["ぷ","pu"],["ぺ","pe"],["ぽ","po"],
+  ["きゃ","kya"],["きゅ","kyu"],["きょ","kyo"],
+  ["しゃ","sha"],["しゅ","shu"],["しょ","sho"],
+  ["ちゃ","cha"],["ちゅ","chu"],["ちょ","cho"],
+  ["にゃ","nya"],["にゅ","nyu"],["にょ","nyo"],
+  ["ひゃ","hya"],["ひゅ","hyu"],["ひょ","hyo"],
+  ["みゃ","mya"],["みゅ","myu"],["みょ","myo"],
+  ["りゃ","rya"],["りゅ","ryu"],["りょ","ryo"]
+];
+
+const katakana = [
+  ["ア","a"],["イ","i"],["ウ","u"],["エ","e"],["オ","o"],
+  ["カ","ka"],["キ","ki"],["ク","ku"],["ケ","ke"],["コ","ko"],
+  ["サ","sa"],["シ","shi"],["ス","su"],["セ","se"],["ソ","so"],
+  ["タ","ta"],["チ","chi"],["ツ","tsu"],["テ","te"],["ト","to"],
+  ["ナ","na"],["ニ","ni"],["ヌ","nu"],["ネ","ne"],["ノ","no"],
+  ["ハ","ha"],["ヒ","hi"],["フ","fu"],["ヘ","he"],["ホ","ho"],
+  ["マ","ma"],["ミ","mi"],["ム","mu"],["メ","me"],["モ","mo"],
+  ["ヤ","ya"],["ユ","yu"],["ヨ","yo"],
+  ["ラ","ra"],["リ","ri"],["ル","ru"],["レ","re"],["ロ","ro"],
+  ["ワ","wa"],["ヲ","wo"],["ン","n"],
+  ["ガ","ga"],["ギ","gi"],["グ","gu"],["ゲ","ge"],["ゴ","go"],
+  ["ザ","za"],["ジ","ji"],["ズ","zu"],["ゼ","ze"],["ゾ","zo"],
+  ["ダ","da"],["ヂ","ji"],["ヅ","zu"],["デ","de"],["ド","do"],
+  ["バ","ba"],["ビ","bi"],["ブ","bu"],["ベ","be"],["ボ","bo"],
+  ["パ","pa"],["ピ","pi"],["プ","pu"],["ペ","pe"],["ポ","po"],
+  ["キャ","kya"],["キュ","kyu"],["キョ","kyo"],
+  ["シャ","sha"],["シュ","shu"],["ショ","sho"],
+  ["チャ","cha"],["チュ","chu"],["チョ","cho"],
+  ["ニャ","nya"],["ニュ","nyu"],["ニョ","nyo"],
+  ["ヒャ","hya"],["ヒュ","hyu"],["ヒョ","hyo"],
+  ["ミャ","mya"],["ミュ","myu"],["ミョ","myo"],
+  ["リャ","rya"],["リュ","ryu"],["リョ","ryo"]
+];
+
+const kanji = [
+  ["日","nichi/jitsu","hi","sun, day"],["月","getsu/gatsu","tsuki","moon, month"],
+  ["火","ka","hi","fire"],["水","sui","mizu","water"],["木","moku","ki","tree, wood"],
+  ["金","kin","kane","gold, money"],["土","do","tsuchi","earth, soil"],
+  ["山","san","yama","mountain"],["川","sen","kawa","river"],["田","den","ta","rice field"],
+  ["人","jin","hito","person"],["口","kou","kuchi","mouth"],["手","shu","te","hand"],
+  ["目","moku","me","eye"],["耳","ji","mimi","ear"],["足","soku","ashi","foot, leg"],
+  ["心","shin","kokoro","heart, mind"],["力","ryoku","chikara","power, strength"],
+  ["大","dai","oo","big, large"],["小","shou","chiisai","small, little"],
+  ["中","chuu","naka","middle, inside"],["上","jou","ue","above, up"],
+  ["下","ka","shita","below, down"],["左","sa","hidari","left"],
+  ["右","u","migi","right"],["前","zen","mae","front, before"],
+  ["後","go","ato","behind, after"],["東","tou","higashi","east"],
+  ["西","sei","nishi","west"],["南","nan","minami","south"],
+  ["北","hoku","kita","north"],["国","koku","kuni","country, nation"],
+  ["外","gai","soto","outside"],["内","nai","uchi","inside"],
+  ["今","kon","ima","now"],["年","nen","toshi","year"],
+  ["時","ji","toki","time, hour"],["分","fun","wakaru","minute, understand"],
+  ["何","ka","nani","what"],["一","ichi","hitotsu","one"],
+  ["二","ni","futatsu","two"],["三","san","mittsu","three"],
+  ["四","shi","yottsu","four"],["五","go","itsutsu","five"],
+  ["六","roku","muttsu","six"],["七","shichi","nanatsu","seven"],
+  ["八","hachi","yattsu","eight"],["九","kyuu","kokonotsu","nine"],
+  ["十","juu","too","ten"],["百","hyaku","—","hundred"],
+  ["千","sen","—","thousand"],["万","man","—","ten thousand"],
+  ["円","en","maru","yen, circle"],["語","go","kataru","language, speak"],
+  ["言","gen","iu","say, word"],["話","wa","hanashi","talk, story"],
+  ["読","doku","yomu","read"],["書","sho","kaku","write"],
+  ["聞","bun","kiku","listen, hear, ask"],["見","ken","miru","see, look"],
+  ["食","shoku","taberu","eat, food"],["飲","in","nomu","drink"],
+  ["行","kou","iku","go"],["来","rai","kuru","come"],
+  ["帰","ki","kaeru","return home"],["出","shutsu","deru","exit, go out"],
+  ["入","nyuu","hairu","enter"],["起","ki","okiru","wake up, occur"],
+  ["寝","shin","neru","sleep"],["買","bai","kau","buy"],
+  ["売","bai","uru","sell"],["使","shi","tsukau","use"],
+  ["作","saku","tsukuru","make, create"],["思","shi","omou","think, feel"],
+  ["知","chi","shiru","know"],["会","kai","au","meet, society"],
+  ["学","gaku","manabu","study, learn"],["校","kou","—","school"],
+  ["先","sen","saki","ahead, previous"],["生","sei","ikiru","life, birth, raw"],
+  ["教","kyou","oshieru","teach"],["友","yuu","tomo","friend"],
+  ["家","ka","ie","house, home, family"],["父","fu","chichi","father"],
+  ["母","bo","haha","mother"],["兄","kei","ani","older brother"],
+  ["姉","shi","ane","older sister"],["弟","tei","otouto","younger brother"],
+  ["妹","mai","imouto","younger sister"],["子","shi","ko","child"],
+  ["女","jo","onna","woman, female"],["男","dan","otoko","man, male"],
+  ["名","mei","na","name"],["白","haku","shiro","white"],
+  ["黒","koku","kuro","black"],["赤","seki","aka","red"],
+  ["青","sei","ao","blue, green"],["色","shoku","iro","color"],
+  ["高","kou","takai","high, expensive, tall"],["低","tei","hikui","low, short"],
+  ["長","chou","nagai","long, chief"],["短","tan","mijikai","short"],
+  ["新","shin","atarashii","new"],["古","ko","furui","old"],
+  ["多","ta","ooi","many"],["少","shou","sukunai","few, little"],
+  ["良","ryou","yoi","good"],["悪","aku","warui","bad, evil"],
+  ["好","kou","suku","like, fond"],["嫌","ken","iya","dislike, hate"],
+  ["楽","raku","tanoshii","fun, easy, music"],["難","nan","muzukashii","difficult"],
+  ["易","i","yasashii","easy"],["早","sou","hayai","early, fast"],
+  ["遅","chi","osoi","late, slow"],["近","kin","chikai","near"],
+  ["遠","en","tooi","far"],["広","kou","hiroi","wide, broad"],
+  ["狭","kyou","semai","narrow"],["重","juu","omoi","heavy"],
+  ["軽","kei","karui","light (weight)"],["強","kyou","tsuyoi","strong"],
+  ["弱","jaku","yowai","weak"],["暑","sho","atsui","hot (weather)"],
+  ["寒","kan","samui","cold (weather)"],["熱","netsu","atsui","hot (touch), fever"],
+  ["冷","rei","tsumetai","cold (touch), cool"],["明","mei","akarui","bright, clear"],
+  ["暗","an","kurai","dark"],["晴","sei","hareru","clear weather"],
+  ["雨","u","ame","rain"],["雪","setsu","yuki","snow"],
+  ["風","fuu","kaze","wind"],["天","ten","sora","sky, heaven"],
+  ["気","ki","—","spirit, air, feeling"],["海","kai","umi","sea, ocean"],
+  ["空","kuu","sora","sky, empty"],["花","ka","hana","flower"],
+  ["草","sou","kusa","grass"],["石","seki","ishi","stone"],
+  ["道","dou","michi","road, way, path"],["町","chou","machi","town"],
+  ["村","son","mura","village"],["市","shi","ichi","city, market"],
+  ["都","to","miyako","capital, metropolis"],["県","ken","—","prefecture"],
+  ["区","ku","—","ward, district"],["駅","eki","—","station"],
+  ["電","den","—","electricity"],["車","sha","kuruma","car, vehicle"],
+  ["機","ki","—","machine, opportunity"],["飛","hi","tobu","fly"],
+  ["船","sen","fune","ship, boat"],["乗","jou","noru","ride, board"],
+  ["降","kou","oriru","get off, descend"],["歩","ho","aruku","walk"],
+  ["走","sou","hashiru","run"],["止","shi","tomaru","stop"],
+  ["開","kai","akeru","open"],["閉","hei","shimeru","close, shut"],
+  ["始","shi","hajimeru","begin, start"],["終","shuu","owaru","end, finish"],
+  ["仕","shi","tsukau","serve, do"],["事","ji","koto","thing, matter, fact"],
+  ["問","mon","tou","question, problem"],["答","tou","kotaeru","answer"],
+  ["数","suu","kazu","number, count"],["形","kei","katachi","shape, form"],
+  ["体","tai","karada","body"],["頭","tou","atama","head"],
+  ["顔","gan","kao","face"],["首","shu","kubi","neck"],
+  ["肩","ken","kata","shoulder"],["腕","wan","ude","arm"],
+  ["指","shi","yubi","finger, point"],["腹","fuku","hara","belly, stomach"],
+  ["鼻","bi","hana","nose"],["歯","shi","ha","tooth"],
+  ["血","ketsu","chi","blood"],["骨","kotsu","hone","bone"],
+  ["病","byou","yamai","illness"],["医","i","—","medicine, doctor"],
+  ["薬","yaku","kusuri","medicine, drug"],["痛","tsuu","itai","pain, hurt"],
+  ["元","gen","moto","origin, base, healthy"],["感","kan","—","feeling, sense"],
+  ["愛","ai","aisuru","love"],["喜","ki","yorokobu","joy, delight"],
+  ["笑","shou","warau","laugh, smile"],["泣","kyuu","naku","cry"],
+  ["怒","do","okoru","anger"],["悲","hi","kanashii","sad"],
+  ["幸","kou","shiawase","happiness, luck"],["運","un","hakobu","luck, carry"],
+  ["命","mei","inochi","life, fate, command"],["死","shi","shinu","die, death"],
+  ["働","dou","hataraku","work, labor"],["休","kyuu","yasumu","rest"],
+  ["遊","yuu","asobu","play"],["泳","ei","oyogu","swim"],
+  ["歌","ka","uta","song, sing"],["踊","you","odoru","dance"],
+  ["絵","kai","e","picture, painting"],["映","ei","utsusu","reflect, project"],
+  ["写","sha","utsusu","copy, photograph"],["真","shin","ma","truth, reality"],
+  ["本","hon","moto","book, origin, true"],["紙","shi","kami","paper"],
+  ["字","ji","aza","character, letter"],["文","bun","fumi","sentence, writing"],
+  ["章","shou","—","chapter, badge"],["題","dai","—","topic, title, problem"],
+  ["質","shitsu","—","quality, nature"],["意","i","—","will, meaning, mind"],
+  ["味","mi","aji","taste, flavor"],["方","hou","kata","direction, way, person"],
+  ["理","ri","kotowari","reason, logic"],["由","yuu","yoshi","reason, cause"],
+  ["場","jou","ba","place, field"],["所","sho","tokoro","place"],
+  ["部","bu","—","part, section"],["屋","oku","ya","roof, shop"],
+  ["階","kai","—","floor, level"],["建","ken","tateru","build, construct"],
+  ["物","butsu","mono","thing, object"],["品","hin","shina","article, goods"],
+  ["料","ryou","—","fee, materials"],["朝","chou","asa","morning"],
+  ["昼","chuu","hiru","noon, daytime"],["夜","ya","yoru","night"],
+  ["週","shuu","—","week"],["春","shun","haru","spring"],
+  ["夏","ka","natsu","summer"],["秋","shuu","aki","autumn, fall"],
+  ["冬","tou","fuyu","winter"],["半","han","naka","half"],
+  ["間","kan","aida","interval, between"],["毎","mai","—","every"],
+  ["次","ji","tsugi","next"],["最","sai","—","most, extreme"],
+  ["初","sho","hajime","first, beginning"],["全","zen","subete","all, whole"],
+  ["同","dou","onaji","same"],["他","ta","hoka","other"],
+  ["別","betsu","wakareru","separate, another"],["特","toku","—","special"],
+  ["普","fu","—","widespread, normal"],["通","tsuu","tooru","pass, communicate"],
+  ["必","hitsu","kanarazu","certainly, must"],["要","you","iru","need, important"],
+  ["切","setsu","kiru","cut, close, expire"],["正","sei","tadashii","correct, right"],
+  ["確","kaku","tashika","confirm, certain"],["危","ki","abunai","danger"],
+  ["安","an","yasui","cheap, calm, safe"],["便","ben","tayori","convenient, mail"],
+  ["利","ri","kiku","benefit, profit, sharp"],["夫","fu","otto","husband, man"],
+  ["結","ketsu","musubu","tie, conclude, marry"],["恋","ren","koi","love, longing"],
+  ["私","shi","watashi","I, me, private"],["皆","kai","minna","everyone"],
+  ["変","hen","kaeru","change, strange"],["増","zou","fueru","increase"],
+  ["減","gen","heru","decrease, reduce"],["続","zoku","tsuzuku","continue"],
+  ["進","shin","susumu","advance, progress"],["覚","kaku","oboeru","memorize, awaken"],
+  ["忘","bou","wasureru","forget"],["失","shitsu","ushinau","lose, mistake"],
+  ["待","tai","matsu","wait, treat"],["向","kou","muku","face, direction"],
+  ["信","shin","—","trust, believe"],["疑","gi","utagau","doubt, suspect"],
+  ["参","san","mairu","participate, visit"],["報","hou","shiraseru","report, repay"],
+  ["交","kou","kawasu","interact, exchange"],["申","shin","mousu","say (humble)"],
+  ["改","kai","aratameru","reform, renew"],["座","za","suwaru","sit, seat"],
+  ["立","ritsu","tatsu","stand, establish"],["引","in","hiku","pull, attract"],
+  ["押","ou","osu","push, press"],["点","ten","—","point, dot, turn on"],
+  ["消","shou","kesu","erase, extinguish"],["洗","sen","arau","wash"],
+  ["乾","kan","kawaku","dry"],["汚","o","yogosu","dirty, soil"],
+  ["掃","sou","haku","sweep"],["焼","shou","yaku","burn, grill, bake"],
+  ["煮","sha","niru","boil, cook"],["温","on","atatakai","warm"],
+  ["混","kon","mazeru","mix, mingle"],["並","hei","narabu","line up, average"],
+  ["触","shoku","sawaru","touch"],["折","setsu","oru","fold, break"],
+  ["直","choku","naosu","fix, direct"],["捨","sha","suteru","throw away, abandon"],
+  ["壊","kai","kowasu","break, destroy"],["困","kon","komaru","troubled"],
+  ["驚","kyou","odoroku","surprise"],["助","jo","tasukeru","help, assist"],
+  ["渡","to","wataru","cross, hand over"],["受","ju","ukeru","receive, accept"],
+  ["送","sou","okuru","send, see off"],["集","shuu","atsumeru","gather"],
+  ["選","sen","erabu","choose, select"],["考","kou","kangaeru","think, consider"],
+  ["調","chou","shiraberu","investigate, tune"],["記","ki","shiru","record"],
+  ["念","nen","—","thought, concern"],["比","hi","kuraberu","compare"],
+  ["連","ren","tsureru","connect, accompany"],["計","kei","hakaru","measure, plan"],
+  ["準","jun","—","standard, semi-"],["備","bi","sonaeru","prepare, furnish"],
+  ["注","chuu","sosogu","pour, attention"],["説","setsu","toku","explain, theory"],
+  ["紹","shou","—","introduce"],["約","yaku","—","promise, approximately"],
+  ["束","soku","taba","bundle, bind"],["社","sha","yashiro","company, shrine"],
+  ["員","in","—","member, staff"],["銀","gin","—","silver"],
+  ["店","ten","mise","store, shop"],["払","hitsu","harau","pay, sweep"],
+  ["値","chi","ne","price, value"],["財","zai","—","wealth, property"],
+  ["布","fu","nuno","cloth, spread"],["番","ban","—","turn, number, guard"],
+  ["号","gou","—","number, title"],["住","juu","sumu","live, reside"],
+  ["地","chi","tsuchi","earth, ground"],["図","zu","hakaru","diagram, plan"],
+  ["港","kou","minato","harbor, port"],["発","hatsu","—","departure, emit"],
+  ["着","chaku","kiru","arrive, wear"],["換","kan","kaeru","exchange, change"],
+  ["格","kaku","—","status, standard"],["卒","sotsu","—","graduate"],
+  ["専","sen","—","exclusive, specialty"],["門","mon","kado","gate"],
+  ["政","sei","matsurigoto","politics, government"],["治","ji","naosu","govern, cure"],
+  ["経","kei","heru","pass through, manage"],["法","hou","—","law, method"],
+  ["律","ritsu","—","law, regulation, rhythm"],["歴","reki","—","history, career"],
+  ["史","shi","—","history"],["科","ka","—","course, department"],
+  ["技","gi","waza","skill, technique"],["術","jutsu","—","art, technique, method"],
+  ["自","ji","mizukara","self"],["然","zen","—","so, natural"],
+  ["環","kan","—","ring, environment"],["境","kyou","sakai","boundary, border"],
+  ["解","kai","toku","solve, untie"],["決","ketsu","kimeru","decide"],
+  ["画","ga","—","picture, stroke, plan"],["告","koku","tsugeru","tell, announce"],
+  ["加","ka","kuwaeru","add, join"],["税","zei","—","tax"],
+  // Compounds
+  ["問題","—","mondai","problem, question, issue"],["解決","—","kaiketsu","solution, resolve"],
+  ["計画","—","keikaku","plan"],["準備","—","junbi","preparation"],
+  ["注意","—","chuui","attention, caution"],["説明","—","setsumei","explanation"],
+  ["紹介","—","shoukai","introduction"],["連絡","—","renraku","contact, communication"],
+  ["確認","—","kakunin","confirmation"],["参加","—","sanka","participation"],
+  ["報告","—","houkoku","report"],["交換","—","koukan","exchange"],
+  ["会社","—","kaisha","company, firm"],["社員","—","shain","company employee"],
+  ["上司","—","jouji","superior, boss"],["給料","—","kyuuryou","salary, wages"],
+  ["銀行","—","ginkou","bank"],["値段","—","nedan","price"],
+  ["電話","—","denwa","telephone"],["番号","—","bangou","number"],
+  ["住所","—","juusho","address"],["地図","—","chizu","map"],
+  ["切符","—","kippu","ticket"],["予約","—","yoyaku","reservation"],
+  ["旅行","—","ryokou","travel"],["空港","—","kuukou","airport"],
+  ["出発","—","shuppatsu","departure"],["到着","—","touchaku","arrival"],
+  ["乗り換え","—","norikae","transfer (transit)"],
+  ["授業","—","jugyou","class, lesson"],["試験","—","shiken","exam, test"],
+  ["合格","—","goukaku","pass (exam)"],["卒業","—","sotsugyou","graduation"],
+  ["専門","—","senmon","specialty, major"],["元気","—","genki","healthy, energetic"],
+  ["気持ち","—","kimochi","feeling, mood"],["心配","—","shinpai","worry, anxiety"],
+  ["大丈夫","—","daijoubu","all right, okay"],["大切","—","taisetsu","important, precious"],
+  ["便利","—","benri","convenient"],["安全","—","anzen","safe, safety"],
+  ["普通","—","futsuu","ordinary, normal"],["必要","—","hitsuyou","necessary"],
+  ["間違い","—","machigai","mistake, error"],["料理","—","ryouri","cooking, cuisine"],
+  ["食事","—","shokuji","meal"],["仕事","—","shigoto","work, job"],
+  ["方法","—","houhou","method, way"],["理由","—","riyuu","reason"],
+  ["場所","—","basho","place, location"],["部屋","—","heya","room"],
+  ["今日","—","kyou","today"],["昨日","—","kinou","yesterday"],
+  ["明日","—","ashita","tomorrow"],["今週","—","konshuu","this week"],
+  ["来週","—","raishuu","next week"],["先週","—","senshuu","last week"],
+  ["結婚","—","kekkon","marriage"],["離婚","—","rikon","divorce"],
+  ["彼女","—","kanojo","she, girlfriend"],["大好き","—","daisuki","love, really like"],
+  ["掃除","—","souji","cleaning, sweeping"],["買い物","—","kaimono","shopping"],
+  ["政治","—","seiji","politics"],["経済","—","keizai","economy"],
+  ["科学","—","kagaku","science"],["技術","—","gijutsu","technology"],
+  ["自然","—","shizen","nature"],["環境","—","kankyou","environment"],
+  ["法律","—","houritsu","law"],["歴史","—","rekishi","history"],
+];
+
+// ═══════════════════════════════════════════════════════
+//  QUIZ MODES
+// ═══════════════════════════════════════════════════════
+
+const MODES = {
+  kana_reading: {
+    label: "Kana → Romaji",
+    prompt: "How is this pronounced?",
+    getDisplay: item => ({ char: item[0], hint: "", eng: false }),
+    getAccepted: item => [item[1]],
+    getWrong: item => ({ char: item[0], main: item[1], sub: "" })
+  },
+  kanji_onyomi: {
+    label: "Kanji → On'yomi",
+    prompt: "On'yomi reading? (used in compounds)",
+    getDisplay: item => ({ char: item[0], hint: "meaning: " + item[3], eng: false }),
+    getAccepted: item => item[1] === "—" ? [] : item[1].split("/").map(s=>s.trim()),
+    getWrong: item => ({ char: item[0], main: "on: " + item[1], sub: item[3] })
+  },
+  kanji_kunyomi: {
+    label: "Kanji → Kun'yomi",
+    prompt: "Kun'yomi reading? (standalone Japanese)",
+    getDisplay: item => ({ char: item[0], hint: "meaning: " + item[3], eng: false }),
+    getAccepted: item => item[2] === "—" ? [] : item[2].split("/").map(s=>s.trim()),
+    getWrong: item => ({ char: item[0], main: "kun: " + item[2], sub: item[3] })
+  },
+  kanji_meaning: {
+    label: "Kanji → Meaning",
+    prompt: "What does this mean? (English)",
+    getDisplay: item => ({ char: item[0], hint: "", eng: false }),
+    getAccepted: item => item[3].split(",").map(s=>s.trim().replace(/\s*\(.*?\)/,"")),
+    getWrong: item => ({ char: item[0], main: item[3], sub: "on: " + item[1] + " / kun: " + item[2] })
+  },
+  kanji_from_meaning: {
+    label: "Meaning → Kanji",
+    prompt: "Type the kanji for this word:",
+    getDisplay: item => ({
+      char: item[3].split(",")[0].replace(/\s*\(.*?\)/,""),
+      hint: (item[1] !== "—" ? "on: " + item[1] : "") + (item[2] !== "—" ? "  kun: " + item[2] : ""),
+      eng: true
+    }),
+    getAccepted: item => [item[0]],
+    getWrong: item => ({ char: item[0], main: item[3], sub: "on: " + item[1] + " / kun: " + item[2] })
+  }
+};
+
+const SCRIPT_MODES = {
+  hiragana: ["kana_reading"],
+  katakana: ["kana_reading"],
+  kanji: ["kanji_onyomi","kanji_kunyomi","kanji_meaning","kanji_from_meaning"]
+};
+
+const MODE_DISPLAY = {
+  kana_reading:       { icon: "→",    sub: "Type the pronunciation" },
+  kanji_onyomi:       { icon: "音",   sub: "Chinese-origin reading" },
+  kanji_kunyomi:      { icon: "訓",   sub: "Japanese-origin reading" },
+  kanji_meaning:      { icon: "意",   sub: "Type the English meaning" },
+  kanji_from_meaning: { icon: "英→漢", sub: "Type the kanji" }
+};
+
+// ═══════════════════════════════════════════════════════
+//  CLOUD STORAGE  (window.storage API — cross-device sync)
+//  Falls back gracefully to localStorage if unavailable
+// ═══════════════════════════════════════════════════════
+
+const STORAGE_KEY = 'jpquiz_srs_v2';
+const STREAK_KEY  = 'jpquiz_streak_v1';
+let   storageAvailable = typeof window.storage !== 'undefined';
+
+async function cloudLoad(key) {
+  if (!storageAvailable) {
+    try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; }
+  }
+  try {
+    const r = await window.storage.get(key, false);
+    return r ? JSON.parse(r.value) : null;
+  } catch { return null; }
+}
+
+async function cloudSave(key, data) {
+  const str = JSON.stringify(data);
+  if (!storageAvailable) {
+    try { localStorage.setItem(key, str); } catch {}
+    return;
+  }
+  try { await window.storage.set(key, str, false); } catch {}
+}
+
+// ═══════════════════════════════════════════════════════
+//  SM-2 SRS ENGINE
+// ═══════════════════════════════════════════════════════
+
+function sm2Update(card, grade) {
+  let { interval = 1, repetitions = 0, easeFactor = 2.5 } = card || {};
+  if (grade === 0) {
+    interval = 1; repetitions = 0;
+  } else {
+    if      (repetitions === 0) interval = 1;
+    else if (repetitions === 1) interval = 6;
+    else                        interval = Math.round(interval * easeFactor);
+    const q = grade === 2 ? 5 : 3;
+    easeFactor = Math.max(1.3, easeFactor + 0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
+    repetitions++;
+  }
+  return { interval, repetitions, easeFactor, nextReview: Date.now() + interval * 86400000 };
+}
+
+function isDue(card) { return !card || Date.now() >= (card.nextReview || 0); }
+function isNew(card) { return !card || card.repetitions === 0; }
+function cardKey(item, mode) { return item[0] + ':' + mode; }
+
+const NEW_PER_SESSION = 20;
+
+function getRawData() {
+  return selectedScript === 'hiragana' ? hiragana
+       : selectedScript === 'katakana' ? katakana
+       : kanji;
+}
+
+function getFilteredData() {
+  let d = [...getRawData()];
+  if (selectedMode === 'kanji_onyomi')  d = d.filter(k => k[1] !== "—");
+  if (selectedMode === 'kanji_kunyomi') d = d.filter(k => k[2] !== "—");
+  return d;
+}
+
+function buildSession() {
+  const data = getFilteredData();
+  const due = [], newCards = [];
+  data.forEach(item => {
+    const c = srsDB[cardKey(item, selectedMode)];
+    if (isNew(c))       newCards.push(item);
+    else if (isDue(c))  due.push(item);
+  });
+  shuffle(due); shuffle(newCards);
+  return [...due, ...newCards.slice(0, NEW_PER_SESSION)];
+}
+
+function calcStats(mode) {
+  const scr = mode.startsWith('kana') ? (mode === 'kana_reading' ? selectedScript : selectedScript) : 'kanji';
+  let data = scr === 'hiragana' ? [...hiragana] : scr === 'katakana' ? [...katakana] : [...kanji];
+  if (mode === 'kanji_onyomi')  data = data.filter(k => k[1] !== "—");
+  if (mode === 'kanji_kunyomi') data = data.filter(k => k[2] !== "—");
+  let due = 0, newC = 0, learned = 0;
+  const now = Date.now();
+  data.forEach(item => {
+    const c = srsDB[cardKey(item, mode)];
+    if (!c || c.repetitions === 0) newC++;
+    else { learned++; if (now >= c.nextReview) due++; }
+  });
+  return { due, new: Math.min(newC, NEW_PER_SESSION), learned, total: data.length };
+}
+
+// ═══════════════════════════════════════════════════════
+//  STREAK LOGIC
+// ═══════════════════════════════════════════════════════
+
+function todayStr() { return new Date().toISOString().slice(0,10); }
+
+async function updateStreak() {
+  let streak = await cloudLoad(STREAK_KEY) || { count: 0, lastDate: '' };
+  const today = todayStr();
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+  if (streak.lastDate === today) return streak.count;
+  if (streak.lastDate === yesterday) streak.count++;
+  else streak.count = 1;
+  streak.lastDate = today;
+  await cloudSave(STREAK_KEY, streak);
+  return streak.count;
+}
+
+async function loadStreak() {
+  const streak = await cloudLoad(STREAK_KEY) || { count: 0, lastDate: '' };
+  return streak.count;
+}
+
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+
+let loggedIn       = false;
+let selectedScript = null;
+let selectedMode   = null;
+let quizArray      = [];
+let currentIndex   = 0;
+let wrongAnswers   = [];
+let totalCount     = 0;
+let srsDB          = {};
+let gradingPending = false;
+let syncTimeout    = null;
+
+// ═══════════════════════════════════════════════════════
+//  SYNC HELPERS
+// ═══════════════════════════════════════════════════════
+
+function setSyncStatus(state, label) {
+  const dot = document.getElementById('syncDot');
+  const lbl = document.getElementById('syncLabel');
+  dot.className = 'sync-dot ' + state;
+  lbl.innerText  = label;
+}
+
+async function syncSave() {
+  if (!loggedIn) return;
+  setSyncStatus('syncing', 'Saving…');
+  await cloudSave(STORAGE_KEY, srsDB);
+  setSyncStatus('synced', 'Synced');
+}
+
+function debouncedSync() {
+  clearTimeout(syncTimeout);
+  syncTimeout = setTimeout(syncSave, 1200);
+}
+
+// ═══════════════════════════════════════════════════════
+//  SCREEN MANAGER
+// ═══════════════════════════════════════════════════════
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════
+//  LOGIN
+// ═══════════════════════════════════════════════════════
+
+async function doLogin() {
+  const input = document.getElementById('loginInput');
+  const val   = input.value.trim().toLowerCase();
+  const errEl = document.getElementById('loginError');
+
+  if (val !== 'nihongo') {
+    input.classList.add('error');
+    errEl.innerText = 'Incorrect — try again';
+    setTimeout(() => input.classList.remove('error'), 400);
+    input.value = '';
+    input.focus();
+    return;
+  }
+
+  // Correct — load cloud data
+  errEl.innerText = '';
+  setSyncStatus('syncing', 'Loading your progress…');
+  document.getElementById('syncBar').style.display = 'flex';
+
+  const saved = await cloudLoad(STORAGE_KEY);
+  if (saved) srsDB = saved;
+
+  loggedIn = true;
+  setSyncStatus('synced', 'Synced');
+  localStorage.setItem('jpquiz_autologin', '1');
+
+  // Show streak
+  const streakCount = await loadStreak();
+  if (streakCount > 0) {
+    document.getElementById('streakCount').innerText = streakCount + (streakCount === 1 ? ' day streak' : ' day streak');
+    document.getElementById('streakBadge').style.display = 'inline-flex';
+  }
+
+  showScreen('screenStart');
+}
+
+function logout() {
+  loggedIn = false;
+  srsDB = {};
+  selectedScript = null;
+  selectedMode   = null;
+  localStorage.removeItem('jpquiz_autologin');
+  document.getElementById('syncBar').style.display = 'none';
+  document.getElementById('loginInput').value = '';
+  document.getElementById('loginError').innerText = '';
+  showScreen('screenLogin');
+}
+
+// ═══════════════════════════════════════════════════════
+//  START SCREEN
+// ═══════════════════════════════════════════════════════
+
+function selectScript(script, btn) {
+  selectedScript = script;
+  selectedMode   = null;
+  document.querySelectorAll('#scriptGrid .mode-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('resetBtn').style.display = 'none';
+  hideSrsStats();
+  buildModeGrid(script);
+}
+
+function buildModeGrid(script) {
+  const grid  = document.getElementById('modeGrid');
+  const modes = SCRIPT_MODES[script];
+  if (modes.length === 1) {
+    selectedMode = modes[0];
+    grid.innerHTML = `<div style="font-size:0.63rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--faded);padding:0.25rem 0">
+      Mode: <strong style="color:var(--ink)">${MODES[modes[0]].label}</strong>
+    </div>`;
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('resetBtn').style.display = '';
+    showSrsStats(modes[0]);
+    return;
+  }
+  grid.innerHTML = modes.map(m => `
+    <button class="mode-btn" onclick="selectMode('${m}',this)">
+      <span class="mb-icon" style="font-family:'DM Mono',monospace;font-size:0.9rem">${MODE_DISPLAY[m].icon}</span>
+      <span class="mb-title">${MODES[m].label}</span>
+      <span class="mb-sub">${MODE_DISPLAY[m].sub}</span>
+    </button>`).join('');
+}
+
+function selectMode(mode, btn) {
+  selectedMode = mode;
+  document.querySelectorAll('#modeGrid .mode-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('resetBtn').style.display = '';
+  showSrsStats(mode);
+}
+
+function showSrsStats(mode) {
+  const s = calcStats(mode);
+  document.getElementById('statDue').innerText     = s.due;
+  document.getElementById('statNew').innerText     = s.new;
+  document.getElementById('statLearned').innerText = s.learned;
+  document.getElementById('statTotal').innerText   = s.total;
+  document.getElementById('srsStatsBox').style.display = '';
+  const total = s.due + s.new;
+  document.getElementById('startBtn').innerText = total === 0 ? 'Nothing due — check back later' : 'Start Session';
+  document.getElementById('startBtn').disabled  = total === 0;
+}
+
+function hideSrsStats() {
+  document.getElementById('srsStatsBox').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════════════════
+//  QUIZ
+// ═══════════════════════════════════════════════════════
+
+function startQuiz() {
+  if (!selectedScript || !selectedMode) return;
+  quizArray      = buildSession();
+  if (quizArray.length === 0) return;
+  currentIndex   = 0;
+  wrongAnswers   = [];
+  totalCount     = quizArray.length;
+  gradingPending = false;
+
+  document.getElementById('modeTag').innerText       = MODES[selectedMode].label;
+  document.getElementById('gradeBar').style.display  = 'none';
+  document.getElementById('answer').style.display    = '';
+  document.getElementById('quizFooter').style.display = '';
+  showScreen('screenQuiz');
+  renderCard();
+}
+
+function renderCard() {
+  if (currentIndex >= quizArray.length) { showFinished(); return; }
+
+  gradingPending = false;
+  document.getElementById('gradeBar').style.display   = 'none';
+  document.getElementById('answer').style.display     = '';
+  document.getElementById('quizFooter').style.display = '';
+
+  const item    = quizArray[currentIndex];
+  const mode    = MODES[selectedMode];
+  const display = mode.getDisplay(item);
+  const k       = cardKey(item, selectedMode);
+  const c       = srsDB[k];
+  const newCard = isNew(c);
+
+  document.getElementById('progressLabel').innerText = `${currentIndex + 1} / ${totalCount}`;
+  document.getElementById('progressBar').style.width = ((currentIndex / totalCount) * 100) + '%';
+  document.getElementById('promptLabel').innerText   = mode.prompt;
+  document.getElementById('charHint').innerText      = display.hint || '';
+
+  // Tag: new or review + interval
+  const tagEl = document.getElementById('cardTag');
+  if (newCard) {
+    tagEl.className = 'tag new-tag';
+    tagEl.innerText = 'new';
+  } else {
+    tagEl.className = 'tag review-tag';
+    tagEl.innerText = 'review · ' + (c.interval === 1 ? '1d' : c.interval + 'd');
+  }
+
+  const charEl = document.getElementById('displayChar');
+  charEl.className = display.eng ? 'eng' : '';
+  charEl.innerText = display.char;
+  charEl.style.animation = 'none';
+  charEl.offsetHeight;
+  charEl.style.animation = '';
+
+  const ansEl = document.getElementById('answer');
+  ansEl.value = '';
+  ansEl.classList.remove('ok','bad');
+  ansEl.placeholder = selectedMode === 'kanji_from_meaning' ? 'type the kanji…'
+                    : selectedMode === 'kanji_meaning'      ? 'English meaning…'
+                    : 'romaji…';
+  document.getElementById('status').innerText = '';
+  document.getElementById('status').className = '';
+  ansEl.focus();
+}
+
+function checkEnter(e) {
+  if (e.key !== 'Enter') return;
+  if (gradingPending) return;
+
+  const ansEl   = document.getElementById('answer');
+  const val     = ansEl.value.trim().toLowerCase();
+  if (!val) return;
+
+  const item     = quizArray[currentIndex];
+  const mode     = MODES[selectedMode];
+  const accepted = mode.getAccepted(item).map(a => a.toLowerCase());
+  const correct  = accepted.some(a => a === val || a.replace(/\s/g,'') === val.replace(/\s/g,''));
+  const statusEl = document.getElementById('status');
+
+  if (correct) {
+    ansEl.classList.add('ok');
+    statusEl.className = 'ok';
+    statusEl.innerText = '✓ correct';
+    showGradeBar(true);
+  } else {
+    ansEl.classList.add('bad');
+    statusEl.innerText = '✗  ' + accepted[0];
+    const wi = mode.getWrong(item);
+    if (!wrongAnswers.some(w => w.char === wi.char)) wrongAnswers.push(wi);
+    showGradeBar(false);
+  }
+}
+
+function showGradeBar(correct) {
+  gradingPending = true;
+  document.getElementById('answer').style.display     = 'none';
+  document.getElementById('quizFooter').style.display = 'none';
+  const bar = document.getElementById('gradeBar');
+  bar.style.display = 'flex';
+  if (correct) {
+    bar.innerHTML = `
+      <div class="grade-lbl">How easy was that?</div>
+      <div class="grade-btns">
+        <button class="grade-btn hard" onclick="applyGrade(1)">Hard<small>shorter interval</small></button>
+        <button class="grade-btn easy" onclick="applyGrade(2)">Easy<small>longer interval</small></button>
+      </div>`;
+  } else {
+    bar.innerHTML = `
+      <div class="grade-lbl">Incorrect — reset this card?</div>
+      <div class="grade-btns">
+        <button class="grade-btn again" onclick="applyGrade(0)">Again<small>reset interval</small></button>
+      </div>`;
+  }
+}
+
+function applyGrade(grade) {
+  const item = quizArray[currentIndex];
+  const k    = cardKey(item, selectedMode);
+  srsDB[k]   = sm2Update(srsDB[k], grade);
+  debouncedSync();
+
+  const days = srsDB[k].interval;
+  const statusEl = document.getElementById('status');
+  if (grade === 0) {
+    statusEl.className = '';
+    statusEl.innerText = '↩ see again soon';
+  } else {
+    statusEl.className = 'ok';
+    statusEl.innerText = `✓ next review in ${days === 1 ? '1 day' : days + ' days'}`;
+  }
+
+  currentIndex++;
+  setTimeout(renderCard, 550);
+}
+
+function skipCard() {
+  const item = quizArray[currentIndex];
+  const wi   = MODES[selectedMode].getWrong(item);
+  if (!wrongAnswers.some(w => w.char === wi.char)) wrongAnswers.push(wi);
+  const k  = cardKey(item, selectedMode);
+  srsDB[k] = sm2Update(srsDB[k], 0);
+  debouncedSync();
+  currentIndex++;
+  renderCard();
+}
+
+// ═══════════════════════════════════════════════════════
+//  FINISHED
+// ═══════════════════════════════════════════════════════
+
+async function showFinished() {
+  showScreen('screenFinished');
+  document.getElementById('progressBar').style.width = '100%';
+
+  // Update streak
+  const streak = await updateStreak();
+  document.getElementById('streakCount').innerText = streak + ' day streak';
+  document.getElementById('streakBadge').style.display = 'inline-flex';
+
+  const correct = totalCount - wrongAnswers.length;
+  document.getElementById('scoreCorrect').innerText = correct;
+  document.getElementById('scoreWrong').innerText   = wrongAnswers.length;
+
+  const perfect = wrongAnswers.length === 0;
+  document.getElementById('resultIcon').innerText    = perfect ? '🏆' : '📝';
+  document.getElementById('finishedTitle').innerText = perfect ? 'Perfect Score!' : 'Session Done';
+
+  const stats = calcStats(selectedMode);
+  document.getElementById('resultSub').innerText = `${stats.learned} learned · ${stats.total - stats.learned} remaining`;
+
+  // Next due
+  const data = getFilteredData();
+  let nextTs = Infinity;
+  data.forEach(item => { const c = srsDB[cardKey(item, selectedMode)]; if (c?.nextReview) nextTs = Math.min(nextTs, c.nextReview); });
+  const nextDueEl = document.getElementById('nextDueInfo');
+  if (nextTs < Infinity) {
+    const h = Math.max(0, Math.round((nextTs - Date.now()) / 3600000));
+    nextDueEl.innerText = h === 0 ? '🔔 More cards due now!' : `⏱ Next review in ~${h}h`;
+  } else { nextDueEl.innerText = ''; }
+
+  // Wrong list
+  const waEl    = document.getElementById('wrongList');
+  const retryBtn = document.getElementById('retryWrongBtn');
+  if (wrongAnswers.length) {
+    waEl.style.display      = 'block';
+    retryBtn.style.display  = '';
+    waEl.innerHTML = `<div class="wa-title">Missed This Session (${wrongAnswers.length})</div>` +
+      wrongAnswers.map(w => `
+        <div class="wrong-item">
+          <span class="wi-char">${w.char}</span>
+          <span class="wi-arr">→</span>
+          <span class="wi-info">${w.main}<small>${w.sub||''}</small></span>
+        </div>`).join('');
+  } else {
+    waEl.style.display     = 'none';
+    retryBtn.style.display = 'none';
+  }
+
+  // Final sync
+  await syncSave();
+}
+
+function retryWrong() {
+  const chars = new Set(wrongAnswers.map(w => w.char));
+  quizArray    = shuffle(getRawData().filter(item => chars.has(item[0])));
+  currentIndex = 0;
+  wrongAnswers = [];
+  totalCount   = quizArray.length;
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('gradeBar').style.display  = 'none';
+  showScreen('screenQuiz');
+  renderCard();
+}
+
+function goHome() {
+  selectedScript = null;
+  selectedMode   = null;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('selected'));
+  document.getElementById('modeGrid').innerHTML =
+    `<div style="font-size:0.63rem;letter-spacing:0.1em;color:var(--faded);padding:0.3rem 0;text-align:center">← select a script first</div>`;
+  document.getElementById('srsStatsBox').style.display = 'none';
+  document.getElementById('resetBtn').style.display   = 'none';
+  document.getElementById('startBtn').disabled        = true;
+  document.getElementById('startBtn').innerText       = 'Start Session';
+  document.getElementById('progressBar').style.width  = '0%';
+  showScreen('screenStart');
+}
+
+function resetProgress() {
+  if (!confirm('Reset all SRS progress for this mode? This cannot be undone.')) return;
+  getFilteredData().forEach(item => delete srsDB[cardKey(item, selectedMode)]);
+  debouncedSync();
+  showSrsStats(selectedMode);
+}
+
+// ═══════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT — check for saved session / auto-login
+// ═══════════════════════════════════════════════════════
+
+async function init() {
+  // Hide loading overlay
+  const overlay = document.getElementById('loadingOverlay');
+
+  // If the user previously logged in on this device, auto-login
+  if (localStorage.getItem('jpquiz_autologin') === '1') {
+    document.getElementById('syncBar').style.display = 'flex';
+    setSyncStatus('syncing', 'Loading your progress…');
+    const saved = await cloudLoad(STORAGE_KEY);
+    if (saved) srsDB = saved;
+    loggedIn = true;
+    setSyncStatus('synced', 'Synced');
+
+    const streakCount = await loadStreak();
+    if (streakCount > 0) {
+      document.getElementById('streakCount').innerText = streakCount + ' day streak';
+      document.getElementById('streakBadge').style.display = 'inline-flex';
+    }
+    showScreen('screenStart');
+  }
+
+  overlay.classList.add('hide');
+  setTimeout(() => overlay.style.display = 'none', 350);
+}
+
+init();
+</script>
+</body>
+</html>
